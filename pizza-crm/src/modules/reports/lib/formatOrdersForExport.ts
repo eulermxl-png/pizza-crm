@@ -4,7 +4,7 @@ import {
 } from "@/modules/menu/constants";
 import { originLabelEs } from "@/modules/orders/lib/orderOrigin";
 import { shortOrderCode } from "@/modules/orders/lib/orderStatusWorkflow";
-import { toLocalYmd } from "@/modules/expenses/lib/dateRange";
+import { businessYmd } from "@/lib/businessDay";
 import { parseComboCustomizations } from "@/modules/orders/lib/comboItemMetadata";
 
 export type DbOrderExport = {
@@ -222,7 +222,7 @@ export function buildOrdersExportRows(
     const lines = itemsByOrder.get(o.id);
     if (!lines?.length) continue;
     const created = o.created_at;
-    const ymd = toLocalYmd(new Date(created));
+    const ymd = businessYmd(created);
     const code = shortOrderCode(o.id);
     const sorted = [...lines].sort((a, b) => {
       const na = productMeta.get(a.product_id)?.name ?? "";

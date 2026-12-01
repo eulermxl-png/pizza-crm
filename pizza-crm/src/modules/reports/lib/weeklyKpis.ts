@@ -5,6 +5,7 @@
  * Pizzas por día y margen por canal se calculan aquí.
  */
 import type { createClient } from "@/lib/supabase/client";
+import { businessYmd } from "@/lib/businessDay";
 import { toLocalYmd } from "@/modules/expenses/lib/dateRange";
 
 import {
@@ -27,7 +28,7 @@ export const CLOSED_WEEKDAY = 1;
 /** Días abiertos dentro del rango (hasta hoy, sin contar el día de descanso). */
 function openDaysUntilToday(range: DateRange): number {
   const [y, m, d] = range.from.split("-").map(Number);
-  const today = toLocalYmd(new Date());
+  const today = businessYmd();
   const last = range.to < today ? range.to : today;
   let n = 0;
   for (let i = 0; i < 7; i++) {
@@ -168,7 +169,7 @@ async function loadExtras(supabase: Supa, range: DateRange) {
   const ordenesPorFecha: Record<string, number> = {};
   for (const o of orders) {
     channelOf.set(o.id, o.origin === "delivery_app" ? "Plataformas" : "Restaurante");
-    const d = toLocalYmd(new Date(o.created_at));
+    const d = businessYmd(o.created_at);
     days.add(d);
     dayOf.set(o.id, d);
     ordenesPorFecha[d] = (ordenesPorFecha[d] ?? 0) + 1;

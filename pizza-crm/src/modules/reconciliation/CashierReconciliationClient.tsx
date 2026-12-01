@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { createClient } from "@/lib/supabase/client";
-import { toLocalYmd } from "@/modules/expenses/lib/dateRange";
+import { BUSINESS_DAY_START_HOUR, businessYmd } from "@/lib/businessDay";
 import {
   Button,
   Card,
@@ -31,10 +31,21 @@ const money = (n: number) =>
     maximumFractionDigits: 2,
   });
 
+function formatBusinessDate(ymd: string): string {
+  const [y, m, d] = ymd.split("-").map(Number);
+  return new Date(y, m - 1, d, 12).toLocaleDateString("es-MX", {
+    weekday: "long",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
 export default function CashierReconciliationClient() {
   const supabase = useMemo(() => createClient(), []);
-  // La fecha del corte es siempre hoy (no editable).
-  const today = useMemo(() => toLocalYmd(new Date()), []);
+  // La fecha del corte es el día operativo (5:00 am → 4:59 am), no editable.
+  // Así, si el cierre se hace a la 1 am, sigue siendo el corte de esa noche.
+  const today = useMemo(() => businessYmd(), []);
   const date = today;
 
   const [cashSystem, setCashSystem] = useState(0);
@@ -60,6 +71,12 @@ export default function CashierReconciliationClient() {
   const [tipsTerminalInput, setTipsTerminalInput] = useState("");
   const [notesInput, setNotesInput] = useState("");
 
+  // Mesas con consumo sin cobrar al momento del corte.
+  const [openTables, setOpenTables] = useState<{ count: number; total: number }>({
+    count: 0,
+    total: 0,
+  });
+
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -79,6 +96,22 @@ export default function CashierReconciliationClient() {
       })),
     );
   }, [supabase, date]);
+
+  const loadOpenTables = useCallback(async () => {
+    const { data } = await supabase
+      .from("orders")
+      .select("table_id,total")
+      .not("table_id", "is", null)
+      .is("payment_method", null)
+      .neq("status", "cancelled");
+    const ids = new Set<string>();
+    let total = 0;
+    for (const r of data ?? []) {
+      if (r.table_id) ids.add(r.table_id as string);
+      total += Number(r.total ?? 0);
+    }
+    setOpenTables({ count: ids.size, total: Math.round(total * 100) / 100 });
+  }, [supabase]);
 
   const loadDay = useCallback(async () => {
     setError(null);
@@ -105,7 +138,7 @@ export default function CashierReconciliationClient() {
           : Number(fund.num_value),
       );
 
-      await loadMovements();
+      await Promise.all([loadMovements(), loadOpenTables()]);
 
       const { data: existing, error: exErr } = await supabase
         .from("cash_reconciliation")
@@ -141,7 +174,7 @@ export default function CashierReconciliationClient() {
     } finally {
       setLoading(false);
     }
-  }, [supabase, date, loadMovements]);
+  }, [supabase, date, loadMovements, loadOpenTables]);
 
   useEffect(() => {
     void loadDay();
@@ -321,8 +354,34 @@ export default function CashierReconciliationClient() {
         <span className="text-xs font-semibold uppercase tracking-wide text-muted2">
           Fecha del cierre
         </span>
-        <span className="nums text-sm font-bold text-rondaCream">{date}</span>
+        <span className="text-right">
+          <span className="block text-sm font-bold capitalize text-rondaCream">
+            {formatBusinessDate(date)}
+          </span>
+          <span className="block text-xs text-muted2">
+            Incluye ventas hasta las {BUSINESS_DAY_START_HOUR - 1}:59 am
+          </span>
+        </span>
       </div>
+
+      {openTables.count > 0 ? (
+        <div
+          className="rounded-xl border border-transparent p-3 text-sm"
+          style={{ background: "var(--warn-soft)", color: "var(--warn)" }}
+        >
+          <p className="font-semibold">
+            {openTables.count === 1
+              ? "Hay 1 mesa abierta"
+              : `Hay ${openTables.count} mesas abiertas`}{" "}
+            por {money(openTables.total)} sin cobrar.
+          </p>
+          <p className="mt-1">
+            Cóbrala{openTables.count === 1 ? "" : "s"} antes de cerrar para que
+            entre{openTables.count === 1 ? "" : "n"} en este corte. Si ya
+            guardaste el corte, puedes volver a guardarlo después de cobrar.
+          </p>
+        </div>
+      ) : null}
 
       {error ? (
         <div

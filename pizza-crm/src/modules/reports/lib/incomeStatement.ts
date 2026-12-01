@@ -1,4 +1,5 @@
 import type { createClient } from "@/lib/supabase/client";
+import { businessYmd } from "@/lib/businessDay";
 import { toLocalYmd } from "@/modules/expenses/lib/dateRange";
 import { ordersCreatedAtBounds } from "./reportDates";
 
@@ -329,7 +330,7 @@ async function loadPeriod(
       deliveredIds.add(o.id);
     }
     sales.push({
-      fecha: toLocalYmd(new Date(o.created_at)),
+      fecha: businessYmd(o.created_at),
       canal: isPlatform ? "Plataformas" : "Restaurante",
       referencia: `Orden ${o.id.slice(0, 8)}${isPlatform ? plat : ""}`,
       total: r2(num(o.total)),

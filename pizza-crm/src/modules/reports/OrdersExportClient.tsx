@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { createClient } from "@/lib/supabase/client";
 import { MonthRangeQuickButtons } from "@/components/date/MonthRangeQuickButtons";
-import { currentMonthRangeToToday, toLocalYmd } from "@/modules/expenses/lib/dateRange";
+import { businessYmd } from "@/lib/businessDay";
+import { currentMonthRangeToToday } from "@/modules/expenses/lib/dateRange";
 
 import { exportDetailedSalesExcel, exportOrdersExcel } from "./lib/exportReports";
 import {
@@ -67,7 +68,7 @@ async function fetchOrderItemsInChunks(
 
 export default function OrdersExportClient() {
   const supabase = useMemo(() => createClient(), []);
-  const today = useMemo(() => toLocalYmd(new Date()), []);
+  const today = useMemo(() => businessYmd(), []);
   const [from, setFrom] = useState(() => currentMonthRangeToToday().from);
   const [to, setTo] = useState(() => currentMonthRangeToToday().to);
 

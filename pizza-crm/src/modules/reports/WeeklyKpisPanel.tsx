@@ -7,6 +7,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { businessToday } from "@/lib/businessDay";
 import { createClient } from "@/lib/supabase/client";
 import { Card, IconCoins, IconPackage, IconPercent, KpiCard } from "@/components/ui";
 
@@ -118,8 +119,8 @@ export default function WeeklyKpisPanel() {
   const closedDays = useMemo(() => {
     if (!isCurrentWeek) return 7;
     const [y, m, d] = fullCur.from.split("-").map(Number);
-    const today = new Date();
-    const t = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 12);
+    // Día operativo: a la 1 am del sábado, "hoy" sigue siendo el viernes.
+    const t = businessToday();
     return Math.max(0, Math.round((t.getTime() - new Date(y, m - 1, d, 12).getTime()) / 86_400_000));
   }, [isCurrentWeek, fullCur.from]);
   const cur = useMemo(

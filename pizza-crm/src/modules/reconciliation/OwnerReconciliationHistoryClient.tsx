@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { businessYmd } from "@/lib/businessDay";
 import { createClient } from "@/lib/supabase/client";
 import { MonthRangeQuickButtons } from "@/components/date/MonthRangeQuickButtons";
 import {
   currentMonthRangeToToday,
-  toLocalYmd,
 } from "@/modules/expenses/lib/dateRange";
 import {
   Button,
@@ -141,7 +141,7 @@ function FondoSettingCard() {
 
 export default function OwnerReconciliationHistoryClient() {
   const supabase = useMemo(() => createClient(), []);
-  const today = useMemo(() => toLocalYmd(new Date()), []);
+  const today = useMemo(() => businessYmd(), []);
   const [from, setFrom] = useState(() => currentMonthRangeToToday().from);
   const [to, setTo] = useState(() => currentMonthRangeToToday().to);
   const [rows, setRows] = useState<CashReconciliationRow[]>([]);

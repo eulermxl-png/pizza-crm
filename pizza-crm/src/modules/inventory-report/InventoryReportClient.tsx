@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { businessDayBounds } from "@/lib/businessDay";
 import { createClient } from "@/lib/supabase/client";
 import {
   STOCK_STATUS_META,
@@ -210,13 +211,15 @@ export default function InventoryReportClient() {
   }, [supabase, range.from, range.to]);
 
   const loadFinance = useCallback(async () => {
+    // Ventas y consumo por día operativo (5:00 am → 4:59 am)
+    const { startIso, endIso } = businessDayBounds(range.from, range.to);
     // COGS del período = consumo real registrado en el kardex
     const { data: cons } = await supabase
       .from("inventory_movements")
       .select("qty_base,unit_cost_base")
       .eq("type", "consumption")
-      .gte("created_at", `${range.from}T00:00:00`)
-      .lte("created_at", `${range.to}T23:59:59`);
+      .gte("created_at", startIso)
+      .lte("created_at", endIso);
     const cogsSum = (cons ?? []).reduce(
       (s, r: Record<string, unknown>) =>
         s + Math.abs(Number(r.qty_base) * Number(r.unit_cost_base)),
@@ -227,8 +230,8 @@ export default function InventoryReportClient() {
       .from("orders")
       .select("total")
       .eq("status", "delivered")
-      .gte("created_at", `${range.from}T00:00:00`)
-      .lte("created_at", `${range.to}T23:59:59`);
+      .gte("created_at", startIso)
+      .lte("created_at", endIso);
     const rev = (ord ?? []).reduce(
       (s, r: Record<string, unknown>) => s + Number(r.total ?? 0),
       0,

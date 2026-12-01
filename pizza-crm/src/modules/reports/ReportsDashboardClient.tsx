@@ -22,7 +22,8 @@ import {
 
 import { createClient } from "@/lib/supabase/client";
 import { MonthRangeQuickButtons } from "@/components/date/MonthRangeQuickButtons";
-import { currentMonthRangeToToday, toLocalYmd } from "@/modules/expenses/lib/dateRange";
+import { businessYmd } from "@/lib/businessDay";
+import { currentMonthRangeToToday } from "@/modules/expenses/lib/dateRange";
 
 import {
   exportBestSellersExcel,
@@ -131,7 +132,7 @@ class ReportsErrorBoundary extends Component<
 
 function ReportsDashboardClientContent() {
   const supabase = useMemo(() => createClient(), []);
-  const today = useMemo(() => toLocalYmd(new Date()), []);
+  const today = useMemo(() => businessYmd(), []);
   const monthStart = useMemo(() => currentMonthRangeToToday().from, []);
   const [from, setFrom] = useState(() => currentMonthRangeToToday().from);
   const [to, setTo] = useState(() => currentMonthRangeToToday().to);
@@ -403,7 +404,7 @@ function ReportsDashboardClientContent() {
   const salesByDay = useMemo(() => {
     const m = new Map<string, number>();
     for (const o of revenueOrders) {
-      const key = toLocalYmd(new Date(o.created_at));
+      const key = businessYmd(o.created_at);
       const t = Number(o.total);
       m.set(key, (m.get(key) ?? 0) + t);
     }

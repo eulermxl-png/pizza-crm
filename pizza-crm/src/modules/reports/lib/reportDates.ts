@@ -1,12 +1,12 @@
+import { businessDayBounds } from "@/lib/businessDay";
 import { toLocalYmd } from "@/modules/expenses/lib/dateRange";
 
-/** Inclusive local-date bounds for `orders.created_at` (timestamptz). */
+/**
+ * Inclusive bounds for `orders.created_at` (timestamptz) by día operativo:
+ * each day runs 5:00 am → 4:59 am next day (see `@/lib/businessDay`).
+ */
 export function ordersCreatedAtBounds(fromYmd: string, toYmd: string) {
-  const a = fromYmd <= toYmd ? fromYmd : toYmd;
-  const b = fromYmd <= toYmd ? toYmd : fromYmd;
-  const startIso = new Date(`${a}T00:00:00`).toISOString();
-  const endIso = new Date(`${b}T23:59:59.999`).toISOString();
-  return { startIso, endIso, fromYmd: a, toYmd: b };
+  return businessDayBounds(fromYmd, toYmd);
 }
 
 /** Every calendar day YYYY-MM-DD between a and b inclusive. */

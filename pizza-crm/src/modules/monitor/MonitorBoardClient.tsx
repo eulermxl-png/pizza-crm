@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { createClient } from "@/lib/supabase/client";
-import { toLocalYmd } from "@/modules/expenses/lib/dateRange";
+import { businessDayStart, businessYmd } from "@/lib/businessDay";
 import { sizeChoiceLabelEs } from "@/modules/menu/constants";
 import { INCLUDED_IN_COMBO_NOTE, parseComboCustomizations } from "@/modules/orders/lib/comboItemMetadata";
 import { originLabelEs } from "@/modules/orders/lib/orderOrigin";
@@ -41,8 +41,8 @@ function formatClock(iso: string): string {
 }
 
 function startOfTodayIso(): string {
-  const ymd = toLocalYmd(new Date());
-  return new Date(`${ymd}T00:00:00`).toISOString();
+  // Inicio del día operativo (5:00 am): a la 1 am sigue mostrando la noche.
+  return businessDayStart(businessYmd()).toISOString();
 }
 
 export default function MonitorBoardClient() {
