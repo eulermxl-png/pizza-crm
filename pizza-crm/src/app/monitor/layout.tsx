@@ -27,7 +27,7 @@ export default async function MonitorLayout({
               </h1>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             <Link
               href="/monitor"
               className="rounded-lg border border-line px-3 py-2 text-sm font-bold text-rondaCream hover:bg-surface2"
@@ -39,6 +39,12 @@ export default async function MonitorLayout({
               className="rounded-lg border border-line px-3 py-2 text-sm font-bold text-rondaCream hover:bg-surface2"
             >
               Compras y gastos
+            </Link>
+            <Link
+              href="/monitor/inventory"
+              className="rounded-lg border border-line px-3 py-2 text-sm font-bold text-rondaCream hover:bg-surface2"
+            >
+              Inventario
             </Link>
             <Link
               href="/monitor/cashflow"

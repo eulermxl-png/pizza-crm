@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { Card, IconCoins, IconPackage, IconPercent, KpiCard } from "@/components/ui";
 
+import FoodCostDriversPanel from "./FoodCostDriversPanel";
 import { SALES_CHANNELS } from "./lib/incomeStatement";
 import {
   type WeekKpis,
@@ -103,6 +104,7 @@ export default function WeeklyKpisPanel() {
   const [error, setError] = useState<string | null>(null);
   const [pizzasHover, setPizzasHover] = useState(false);
   const [pizzasPinned, setPizzasPinned] = useState(false);
+  const [fcOpen, setFcOpen] = useState(false);
 
   const base = useMemo(() => lastCompleteWeekMonday(), []);
   const thisMonday = useMemo(() => currentWeekMonday(), []);
@@ -208,7 +210,7 @@ export default function WeeklyKpisPanel() {
               sub={
                 <div className="space-y-0.5">
                   <Delta cur={c.ventasNetas} prev={p.ventasNetas} />
-                  <p className="text-muted2">sin propinas · incluye plataformas y mayoreo</p>
+                  <p className="text-muted2">sin propinas · plataformas ya sin comisión ni retención</p>
                 </div>
               }
             />
@@ -273,6 +275,17 @@ export default function WeeklyKpisPanel() {
                 </div>
               }
             />
+            <div
+              className="cursor-pointer rounded-2xl"
+              onClick={() => setFcOpen((v) => !v)}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") setFcOpen((v) => !v);
+              }}
+              aria-expanded={fcOpen}
+              title="Ver qué movió el food cost"
+            >
             <KpiCard
               tone={fcTone}
               valueTone={fcTone === "brand" ? undefined : fcTone}
@@ -285,10 +298,22 @@ export default function WeeklyKpisPanel() {
                   <p className="text-muted2">
                     {money(c.costoVenta)} de costo de venta · meta ≤ {FOOD_COST_OK * 100}%
                   </p>
+                  <p className="font-semibold" style={{ color: "var(--brand)" }}>
+                    {fcOpen ? "Ocultar desglose ▲" : "¿Por qué cambió? ▼"}
+                  </p>
                 </div>
               }
             />
+            </div>
           </div>
+
+          {fcOpen && data ? (
+            <FoodCostDriversPanel
+              data={data.foodCost}
+              periodo={`Semana ${cur.from} a ${cur.to} vs ${prev.from} a ${prev.to}`}
+              onClose={() => setFcOpen(false)}
+            />
+          ) : null}
 
           <Card className="mt-4">
             <div className="mb-3 flex items-start justify-between gap-3">
@@ -310,7 +335,7 @@ export default function WeeklyKpisPanel() {
                       <Delta cur={k.margen} prev={kp.margen} kind="pts" />
                     </p>
                     {ch === "Plataformas" && k.ventas > 0 ? (
-                      <p className="mt-1 text-[11px] text-muted2">Sin descontar la comisión de Uber/DiDi.</p>
+                      <p className="mt-1 text-[11px] text-muted2">Ventas ya sin comisión ni retención de Uber/DiDi.</p>
                     ) : null}
                   </div>
                 );

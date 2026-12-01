@@ -50,6 +50,23 @@ type Material = {
   current_cost: number | null;
 };
 
+type AdjustmentRow = {
+  id: string;
+  qty_base: number;
+  reason: string | null;
+  created_at: string;
+  item_name: string;
+  base_unit: string | null;
+};
+
+const ADJUST_REASONS = [
+  "Conteo físico",
+  "Error de captura",
+  "Compra no registrada",
+  "Consumo no registrado",
+  "Otro",
+];
+
 type WasteRow = {
   id: string;
   qty_base: number;
@@ -120,6 +137,13 @@ export default function InventoryReportClient() {
   const [wUnit, setWUnit] = useState("");
   const [wReason, setWReason] = useState(WASTE_REASONS[0]);
 
+  // Corregir existencia (conteo físico / correcciones). Deja registro en el kardex.
+  const [adjustments, setAdjustments] = useState<AdjustmentRow[]>([]);
+  const [adjItem, setAdjItem] = useState<Material | null>(null);
+  const [adjQty, setAdjQty] = useState("");
+  const [adjReason, setAdjReason] = useState(ADJUST_REASONS[0]);
+  const [adjNote, setAdjNote] = useState("");
+
   const loadMaterials = useCallback(async () => {
     const { data, error: e } = await supabase
       .from("inventory_items")
@@ -156,6 +180,35 @@ export default function InventoryReportClient() {
     );
   }, [supabase, range.from, range.to]);
 
+  const loadAdjustments = useCallback(async () => {
+    const { data, error: e } = await supabase
+      .from("inventory_movements")
+      .select("id,qty_base,reason,created_at,inventory_items(name,base_unit)")
+      .eq("type", "adjustment")
+      .gte("created_at", `${range.from}T00:00:00`)
+      .lte("created_at", `${range.to}T23:59:59`)
+      .order("created_at", { ascending: false });
+    if (e) {
+      setError(e.message);
+      return;
+    }
+    setAdjustments(
+      (data ?? []).map((r: Record<string, unknown>) => {
+        const it = r.inventory_items as
+          | { name?: string; base_unit?: string | null }
+          | null;
+        return {
+          id: r.id as string,
+          qty_base: Number(r.qty_base),
+          reason: (r.reason as string | null) ?? null,
+          created_at: r.created_at as string,
+          item_name: it?.name ?? "—",
+          base_unit: it?.base_unit ?? null,
+        };
+      }),
+    );
+  }, [supabase, range.from, range.to]);
+
   const loadFinance = useCallback(async () => {
     // COGS del período = consumo real registrado en el kardex
     const { data: cons } = await supabase
@@ -187,10 +240,15 @@ export default function InventoryReportClient() {
   useEffect(() => {
     void (async () => {
       setLoading(true);
-      await Promise.all([loadMaterials(), loadWaste(), loadFinance()]);
+      await Promise.all([
+        loadMaterials(),
+        loadWaste(),
+        loadAdjustments(),
+        loadFinance(),
+      ]);
       setLoading(false);
     })();
-  }, [loadMaterials, loadWaste, loadFinance]);
+  }, [loadMaterials, loadWaste, loadAdjustments, loadFinance]);
 
   const inventoryValue = useMemo(
     () =>
@@ -326,6 +384,56 @@ export default function InventoryReportClient() {
     await Promise.all([loadMaterials(), loadWaste(), loadFinance()]);
   }
 
+  function openAdjust(m: Material) {
+    setAdjItem(m);
+    setAdjQty(String(Number(m.current_stock ?? 0)));
+    setAdjReason(ADJUST_REASONS[0]);
+    setAdjNote("");
+    setError(null);
+  }
+
+  async function submitAdjust(e: React.FormEvent) {
+    e.preventDefault();
+    if (!adjItem) return;
+    setError(null);
+    setOk(null);
+    if (adjQty.trim() === "") {
+      setError("Escribe la existencia real.");
+      return;
+    }
+    const n = Number(adjQty);
+    if (!Number.isFinite(n) || n < 0) {
+      setError("La existencia debe ser un número mayor o igual a cero.");
+      return;
+    }
+    const note = adjNote.trim();
+    if (adjReason === "Otro" && !note) {
+      setError("Escribe una nota explicando la corrección.");
+      return;
+    }
+    setSaving(true);
+    const { error: rpcErr } = await supabase.rpc("apply_adjustment", {
+      p_item_id: adjItem.id,
+      p_new_stock: n,
+      p_reason: note ? `${adjReason} — ${note}` : adjReason,
+    });
+    setSaving(false);
+    if (rpcErr) {
+      setError(rpcErr.message);
+      return;
+    }
+    const name = adjItem.name;
+    setAdjItem(null);
+    setOk(`Existencia de ${name} corregida.`);
+    await Promise.all([loadMaterials(), loadAdjustments()]);
+  }
+
+  const adjCurrent = Number(adjItem?.current_stock ?? 0);
+  const adjDelta =
+    adjQty.trim() !== "" && Number.isFinite(Number(adjQty))
+      ? Number(adjQty) - adjCurrent
+      : null;
+
   const reorderPct =
     materials.length > 0 ? (reorder.length / materials.length) * 100 : 0;
 
@@ -449,12 +557,15 @@ export default function InventoryReportClient() {
                   <th className="px-4 py-3 text-center font-medium">Estado</th>
                   <th className="px-4 py-3 text-right font-medium">Costo/u</th>
                   <th className="px-4 py-3 text-right font-medium">Valor</th>
+                  <th className="px-4 py-3 text-right font-medium">
+                    <span className="sr-only">Acciones</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 {shown.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-4 py-8 text-center text-muted">
+                    <td colSpan={8} className="px-4 py-8 text-center text-muted">
                       {onlyLow
                         ? "Nada bajo mínimo. Todo en verde."
                         : "Sin materiales activos."}
@@ -489,6 +600,15 @@ export default function InventoryReportClient() {
                         </td>
                         <td className="nums px-4 py-3 text-right font-semibold text-rondaCream">
                           {money(val)}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => openAdjust(m)}
+                          >
+                            Corregir
+                          </Button>
                         </td>
                       </tr>
                     );
@@ -582,7 +702,141 @@ export default function InventoryReportClient() {
             </div>
           )}
         </Card>
+        <Card padded={false} className="overflow-hidden">
+          <p className="border-b border-line bg-surface2 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted2">
+            Correcciones de existencia
+          </p>
+          {adjustments.length === 0 ? (
+            <p className="p-6 text-center text-muted">
+              Sin correcciones en este período.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[560px] text-left text-sm text-rondaCream">
+                <thead className="border-b border-line text-xs uppercase tracking-wide text-muted2">
+                  <tr>
+                    <th className="px-4 py-3 font-medium">Fecha</th>
+                    <th className="px-4 py-3 font-medium">Material</th>
+                    <th className="px-4 py-3 font-medium">Motivo</th>
+                    <th className="px-4 py-3 text-right font-medium">Cambio</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {adjustments.map((a) => (
+                    <tr key={a.id} className="border-b border-line last:border-0">
+                      <td className="nums px-4 py-3 text-muted">
+                        {new Date(a.created_at).toLocaleString("es-MX", {
+                          dateStyle: "short",
+                          timeStyle: "short",
+                        })}
+                      </td>
+                      <td className="px-4 py-3">{a.item_name}</td>
+                      <td className="px-4 py-3 text-muted">{a.reason ?? "—"}</td>
+                      <td
+                        className="nums px-4 py-3 text-right font-semibold"
+                        style={{
+                          color: a.qty_base < 0 ? "var(--danger)" : "var(--ok)",
+                        }}
+                      >
+                        {a.qty_base > 0 ? "+" : ""}
+                        {qtyFmt(a.qty_base)}{" "}
+                        <span className="text-muted2">
+                          {baseUnitLabel(a.base_unit)}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
       </Section>
+
+      {/* Modal corregir existencia */}
+      <Modal
+        open={adjItem !== null}
+        onClose={() => setAdjItem(null)}
+        closeDisabled={saving}
+        title={adjItem ? `Corregir existencia · ${adjItem.name}` : "Corregir existencia"}
+      >
+        <form onSubmit={submitAdjust} className="space-y-4">
+          <p className="text-sm text-muted">
+            El sistema dice{" "}
+            <span className="font-semibold text-rondaCream">
+              {qtyFmt(adjCurrent)} {baseUnitLabel(adjItem?.base_unit ?? null)}
+            </span>
+            . Escribe lo que hay realmente.
+          </p>
+          <Field
+            label={`Existencia real (${baseUnitLabel(adjItem?.base_unit ?? null)})`}
+          >
+            <input
+              type="number"
+              min={0}
+              step="any"
+              value={adjQty}
+              onChange={(e) => setAdjQty(e.target.value)}
+              className={inputCls}
+              autoFocus
+            />
+          </Field>
+          {adjDelta !== null && Math.abs(adjDelta) > 0.0001 ? (
+            <p
+              className="text-sm font-semibold"
+              style={{ color: adjDelta < 0 ? "var(--danger)" : "var(--ok)" }}
+            >
+              Cambio: {adjDelta > 0 ? "+" : ""}
+              {qtyFmt(adjDelta)} {baseUnitLabel(adjItem?.base_unit ?? null)}
+            </p>
+          ) : null}
+          <Field label="Motivo">
+            <select
+              value={adjReason}
+              onChange={(e) => setAdjReason(e.target.value)}
+              className={selectCls}
+            >
+              {ADJUST_REASONS.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label={adjReason === "Otro" ? "Nota (obligatoria)" : "Nota (opcional)"}>
+            <input
+              type="text"
+              value={adjNote}
+              onChange={(e) => setAdjNote(e.target.value)}
+              className={inputCls}
+              maxLength={200}
+            />
+          </Field>
+          {error ? (
+            <p className="text-sm" style={{ color: "var(--danger)" }}>
+              {error}
+            </p>
+          ) : null}
+          <div className="flex gap-3 pt-2">
+            <Button
+              type="button"
+              variant="secondary"
+              className="flex-1"
+              onClick={() => setAdjItem(null)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              className="flex-1"
+              disabled={saving}
+            >
+              {saving ? "Guardando…" : "Guardar corrección"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
 
       {/* Modal registrar merma */}
       <Modal

@@ -50,6 +50,20 @@ function buildLines(data: IncomeStatement): Line[] {
     })),
     { label: "Ventas totales", value: (p) => p.ventasTotal, kind: "income", strong: true },
     {
+      section: "Descuentos de plataformas",
+      label: "Comisiones Uber / DiDi",
+      value: (p) => p.comisionesPlataforma,
+      kind: "cost",
+      indent: true,
+    },
+    {
+      label: "Retenciones ISR / IVA (acreditables)",
+      value: (p) => p.retencionesPlataforma,
+      kind: "cost",
+      indent: true,
+    },
+    { label: "Ingreso real", value: (p) => p.ingresoReal, kind: "income", strong: true, result: true },
+    {
       section: "Costo de venta",
       label: "Consumo de insumos (inventario)",
       value: (p) => p.costoConsumo,
@@ -262,7 +276,7 @@ export default function IncomeStatementClient({ range: rangeProp }: { range: Dat
                 <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-muted2">
                   <th className="py-2 pr-3 font-semibold">Concepto</th>
                   <th className="py-2 pr-3 text-right font-semibold">Actual</th>
-                  <th className="py-2 pr-3 text-right font-semibold">% ventas</th>
+                  <th className="py-2 pr-3 text-right font-semibold">% ingreso</th>
                   <th className="py-2 pr-3 text-right font-semibold">Anterior</th>
                   <th className="py-2 text-right font-semibold">Variación</th>
                 </tr>
@@ -295,7 +309,7 @@ export default function IncomeStatementClient({ range: rangeProp }: { range: Dat
                           {money(cur)}
                         </td>
                         <td className="nums py-2 pr-3 text-right text-muted">
-                          {data.cur.ventasTotal > 0 ? pct(cur / data.cur.ventasTotal) : "—"}
+                          {data.cur.ingresoReal > 0 ? pct(cur / data.cur.ingresoReal) : "—"}
                         </td>
                         <td className="nums py-2 pr-3 text-right text-muted">{money(prev)}</td>
                         <td className="py-2 text-right">
@@ -353,7 +367,8 @@ export default function IncomeStatementClient({ range: rangeProp }: { range: Dat
 
           <ul className="er-nobreak space-y-1 border-t border-line pt-4 text-xs text-muted">
             <li>• Ventas = total cobrado menos propinas; excluye órdenes canceladas. Mayoreo por fecha de venta; excluye merma.</li>
-            <li>• Plataformas a precio de plataforma; las comisiones de Uber/DiDi no están registradas.</li>
+            <li>• Plataformas a precio de plataforma. Comisión y retención de Uber/DiDi según los % de Catálogos → Plataformas (vigentes al registrar cada pedido). Las retenciones son impuesto pagado por adelantado: se acreditan en la declaración.</li>
+            <li>• Márgenes y % calculados sobre el ingreso real.</li>
             <li>• Costo de venta = consumo real del inventario a costo promedio. Las compras de inventario no se suman como gasto.</li>
           </ul>
         </Card>

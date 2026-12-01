@@ -55,8 +55,7 @@ const PLANNED_ONLY = new Set(["Renta", "Nómina"]);
 
 const IN_ORDER = ["Efectivo", "Tarjeta (terminal)", "Plataformas", "Mayoreo"];
 const CARD = "Tarjeta (terminal)";
-const PLAT = "Plataformas";
-const FEES = "Comisiones (terminal y plataformas)";
+const FEES = "Comisión terminal";
 
 const money = (v: number) =>
   `${v < 0 ? "−" : ""}$${Math.abs(v).toLocaleString("es-MX", { maximumFractionDigits: 0 })}`;
@@ -126,7 +125,6 @@ export default function CashflowClient() {
   const [sDate, setSDate] = useState("");
   const [sAmount, setSAmount] = useState("");
   const [sCard, setSCard] = useState("");
-  const [sPlat, setSPlat] = useState("");
   const [savingSettings, setSavingSettings] = useState(false);
 
   const [fConcept, setFConcept] = useState("");
@@ -182,7 +180,6 @@ export default function CashflowClient() {
     setSDate(st.opening_date ?? "");
     setSAmount(st.opening_amount == null ? "" : String(Number(st.opening_amount)));
     setSCard(String(Number(st.card_fee_pct) || 0));
-    setSPlat(String(Number(st.platform_fee_pct) || 0));
     setItems((it.data ?? []) as Item[]);
     setExpenses((ex.data ?? []) as ExpenseLite[]);
   }, [supabase, weeks, thisMonday, today]);
@@ -194,7 +191,6 @@ export default function CashflowClient() {
   /* ---------- Cálculo ---------- */
   const table = useMemo(() => {
     const cardFee = (Number(settings?.card_fee_pct) || 0) / 100;
-    const platFee = (Number(settings?.platform_fee_pct) || 0) / 100;
 
     // Reales por semana/concepto
     const real = new Map<string, Map<string, number>>(); // week -> "dir|concept" -> monto
@@ -206,7 +202,7 @@ export default function CashflowClient() {
     }
     // Comisiones como salida explícita
     for (const [, m] of Array.from(real.entries())) {
-      const fee = (m.get(`in|${CARD}`) ?? 0) * cardFee + (m.get(`in|${PLAT}`) ?? 0) * platFee;
+      const fee = (m.get(`in|${CARD}`) ?? 0) * cardFee;
       if (fee > 0) m.set(`out|${FEES}`, fee);
     }
 
@@ -241,7 +237,7 @@ export default function CashflowClient() {
       const [d, c] = k.split("|");
       (d === "in" ? inSet : outSet).add(c);
     }
-    const outOrder = ["Compras de insumos", "Insumos (gasto directo)", "Nómina", "Renta", "Servicios", "Mantenimiento", "Gasto de operación", "Propinas al equipo", FEES, "Otros"];
+    const outOrder = ["Compras de insumos", "Insumos (gasto directo)", "Nómina", "Renta", "Servicios", "Mantenimiento", "Gasto de operación", "Propinas al equipo", "Comisiones plataformas", "Retenciones plataformas (ISR/IVA)", FEES, "Otros"];
     const outRows = [...outOrder.filter((c) => outSet.has(c)), ...Array.from(outSet).filter((c) => !outOrder.includes(c)).sort()];
     const inRows = [...IN_ORDER, ...Array.from(inSet).filter((c) => !IN_ORDER.includes(c)).sort()];
 
@@ -334,7 +330,7 @@ export default function CashflowClient() {
       opening_date: sDate || null,
       opening_amount: sAmount.trim() === "" ? null : Number(sAmount),
       card_fee_pct: Number(sCard) || 0,
-      platform_fee_pct: Number(sPlat) || 0,
+      platform_fee_pct: 0,
       updated_at: new Date().toISOString(),
     });
     setSavingSettings(false);
@@ -627,8 +623,8 @@ export default function CashflowClient() {
             <input type="number" min={0} step="0.01" inputMode="decimal" value={sCard} onChange={(e) => setSCard(e.target.value)} className={inputCls} />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-muted2">Comisión Uber/DiDi %</label>
-            <input type="number" min={0} step="0.01" inputMode="decimal" value={sPlat} onChange={(e) => setSPlat(e.target.value)} className={inputCls} />
+            <label className="mb-1 block text-xs text-muted2">Comisión Uber/DiDi</label>
+            <p className="text-xs text-muted">Se toma de Catálogos → Plataformas (comisión y retención por pedido).</p>
           </div>
           <div className="sm:col-span-4">
             <Button type="submit" disabled={savingSettings}>

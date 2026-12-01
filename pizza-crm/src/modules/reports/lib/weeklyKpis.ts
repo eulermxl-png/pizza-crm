@@ -15,6 +15,7 @@ import {
   type PeriodFigures,
   type SalesChannel,
 } from "./incomeStatement";
+import { computeFoodCostDrivers, type FoodCostBreakdown } from "./foodCostDrivers";
 import { ordersCreatedAtBounds } from "./reportDates";
 
 type Supa = ReturnType<typeof createClient>;
@@ -66,7 +67,12 @@ export type WeekKpis = {
   aviso: string | null;
 };
 
-export type WeeklyKpis = { cur: WeekKpis; prev: WeekKpis };
+export type WeeklyKpis = {
+  cur: WeekKpis;
+  prev: WeekKpis;
+  /** Desglose del cambio de food cost (semana actual vs anterior). */
+  foodCost: FoodCostBreakdown;
+};
 
 /* ---------- Semanas (lunes a domingo, hora local) ---------- */
 
@@ -210,14 +216,18 @@ async function loadExtras(supabase: Supa, range: DateRange) {
 function build(range: DateRange, f: PeriodFigures, x: Awaited<ReturnType<typeof loadExtras>>): WeekKpis {
   const canal = Object.fromEntries(
     SALES_CHANNELS.map((ch) => {
-      const ventas = f.ventas[ch];
+      // Plataformas: lo que realmente entra (sin comisión ni retención).
+      const ventas =
+        ch === "Plataformas"
+          ? Math.round((f.ventas[ch] - f.comisionesPlataforma - f.retencionesPlataforma) * 100) / 100
+          : f.ventas[ch];
       const costo = Math.round(x.costo[ch] * 100) / 100;
       return [ch, { ventas, costo, margen: ventas > 0 ? (ventas - costo) / ventas : null }];
     }),
   ) as Record<SalesChannel, ChannelMargin>;
   return {
     range,
-    ventasNetas: f.ventasTotal,
+    ventasNetas: f.ingresoReal,
     ordenes: f.ordenes,
     ticketPromedio: f.ticketPromedio,
     pizzas: x.pizzas,
@@ -234,7 +244,7 @@ function build(range: DateRange, f: PeriodFigures, x: Awaited<ReturnType<typeof 
     })(),
     pizzasPorFecha: x.pizzasPorFecha,
     ordenesPorFecha: x.ordenesPorFecha,
-    foodCostPct: f.ventasTotal > 0 ? f.costoVenta / f.ventasTotal : null,
+    foodCostPct: f.ingresoReal > 0 ? f.costoVenta / f.ingresoReal : null,
     costoVenta: f.costoVenta,
     canal,
     aviso: coverageWarning(f.coverage),
@@ -247,5 +257,5 @@ export async function loadWeeklyKpis(supabase: Supa, cur: DateRange, prev: DateR
     loadExtras(supabase, cur),
     loadExtras(supabase, prev),
   ]);
-  return { cur: build(cur, is.cur, xc), prev: build(prev, is.prev, xp) };
+  return { cur: build(cur, is.cur, xc), prev: build(prev, is.prev, xp), foodCost: computeFoodCostDrivers(is) };
 }

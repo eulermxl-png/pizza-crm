@@ -40,7 +40,7 @@ function finish(ws: XLSX.WorkSheet, lastCol: string, rows: number, widths: numbe
 /* ---------- Ventas ---------- */
 function salesSheet(st: IncomeStatement): XLSX.WorkSheet {
   const ws: XLSX.WorkSheet = {};
-  header(ws, ["Fecha", "Canal", "Referencia", "Total cobrado", "Propina", "Venta neta", "Periodo"]);
+  header(ws, ["Fecha", "Canal", "Referencia", "Total cobrado", "Propina", "Venta neta", "Periodo", "Comisión plataforma", "Retención ISR/IVA", "Ingreso real"]);
   st.sales.forEach((s, i) => {
     const r = i + 2;
     ws[`A${r}`] = txt(s.fecha);
@@ -50,8 +50,11 @@ function salesSheet(st: IncomeStatement): XLSX.WorkSheet {
     ws[`E${r}`] = n(s.propina);
     ws[`F${r}`] = f(`D${r}-E${r}`, round2(s.total - s.propina));
     ws[`G${r}`] = txt(s.periodo);
+    ws[`H${r}`] = n(s.comision);
+    ws[`I${r}`] = n(s.retencion);
+    ws[`J${r}`] = f(`F${r}-H${r}-I${r}`, round2(s.total - s.propina - s.comision - s.retencion));
   });
-  finish(ws, "G", st.sales.length, [12, 13, 30, 14, 12, 14, 10]);
+  finish(ws, "J", st.sales.length, [12, 13, 30, 14, 12, 14, 10, 16, 16, 14]);
   return ws;
 }
 
@@ -131,7 +134,7 @@ function statementSheet(st: IncomeStatement): XLSX.WorkSheet {
   put(`A${row++}`, txt(`Periodo anterior: ${st.anterior.from} a ${st.anterior.to}`));
   put(`A${row++}`, txt(`Generado: ${new Date().toLocaleString("es-MX")}`));
   row++;
-  ["Concepto", "Actual", "% ventas", "Anterior", "% ventas", "Variación $", "Variación %"].forEach(
+  ["Concepto", "Actual", "% ingreso", "Anterior", "% ingreso", "Variación $", "Variación %"].forEach(
     (h, i) => put(XLSX.utils.encode_cell({ r: row - 1, c: i }), txt(h)),
   );
   row++;
@@ -147,6 +150,24 @@ function statementSheet(st: IncomeStatement): XLSX.WorkSheet {
   const salesRow = line({ label: "Ventas totales", formula: sumOf(chRows), value: (fig) => fig.ventasTotal });
 
   row++;
+  section("DESCUENTOS DE PLATAFORMAS");
+  const comRow = line({
+    label: "  Comisiones Uber / DiDi",
+    formula: (p) => `SUMIFS(Ventas!$H:$H,Ventas!$G:$G,"${p}")`,
+    value: (fig) => fig.comisionesPlataforma,
+  });
+  const retRow = line({
+    label: "  Retenciones ISR / IVA (acreditables)",
+    formula: (p) => `SUMIFS(Ventas!$I:$I,Ventas!$G:$G,"${p}")`,
+    value: (fig) => fig.retencionesPlataforma,
+  });
+  const incomeRow = line({
+    label: "INGRESO REAL",
+    formula: (_p, c) => `${c}${salesRow}-${c}${comRow}-${c}${retRow}`,
+    value: (fig) => fig.ingresoReal,
+  });
+
+  row++;
   section("COSTO DE VENTA");
   const cogsRows = [
     line({ label: "  Consumo de insumos (inventario)", formula: SC("Costo de venta", "Consumo"), value: (fig) => fig.costoConsumo }),
@@ -156,7 +177,7 @@ function statementSheet(st: IncomeStatement): XLSX.WorkSheet {
   const cogsRow = line({ label: "Costo de venta total", formula: sumOf(cogsRows), value: (fig) => fig.costoVenta });
   const grossRow = line({
     label: "UTILIDAD BRUTA",
-    formula: (_p, c) => `${c}${salesRow}-${c}${cogsRow}`,
+    formula: (_p, c) => `${c}${incomeRow}-${c}${cogsRow}`,
     value: (fig) => fig.utilidadBruta,
   });
 
@@ -182,8 +203,8 @@ function statementSheet(st: IncomeStatement): XLSX.WorkSheet {
     const prev = def.value(st.prev);
     put(`B${r}`, f(def.formula("Actual", "B"), cur));
     put(`D${r}`, f(def.formula("Anterior", "D"), prev));
-    put(`C${r}`, f(`IF(B$${salesRow}=0,"",B${r}/B$${salesRow})`, pct(cur, st.cur.ventasTotal), PCT));
-    put(`E${r}`, f(`IF(D$${salesRow}=0,"",D${r}/D$${salesRow})`, pct(prev, st.prev.ventasTotal), PCT));
+    put(`C${r}`, f(`IF(B$${incomeRow}=0,"",B${r}/B$${incomeRow})`, pct(cur, st.cur.ingresoReal), PCT));
+    put(`E${r}`, f(`IF(D$${incomeRow}=0,"",D${r}/D$${incomeRow})`, pct(prev, st.prev.ingresoReal), PCT));
     put(`F${r}`, f(`B${r}-D${r}`, round2(cur - prev)));
     put(`G${r}`, f(`IF(D${r}=0,"",F${r}/ABS(D${r}))`, variation(cur, prev), PCT));
   }
@@ -198,8 +219,8 @@ function statementSheet(st: IncomeStatement): XLSX.WorkSheet {
     return r;
   };
   const both = (fn: (p: P, c: "B" | "D") => string) => [fn("Actual", "B"), fn("Anterior", "D")] as const;
-  ind("  Margen bruto", ...both((_p, c) => `IF(${c}${salesRow}=0,0,${c}${grossRow}/${c}${salesRow})`), st.cur.margenBruto, st.prev.margenBruto, PCT);
-  ind("  Margen operativo", ...both((_p, c) => `IF(${c}${salesRow}=0,0,${c}${opRow}/${c}${salesRow})`), st.cur.margenOperativo, st.prev.margenOperativo, PCT);
+  ind("  Margen bruto", ...both((_p, c) => `IF(${c}${incomeRow}=0,0,${c}${grossRow}/${c}${incomeRow})`), st.cur.margenBruto, st.prev.margenBruto, PCT);
+  ind("  Margen operativo", ...both((_p, c) => `IF(${c}${incomeRow}=0,0,${c}${opRow}/${c}${incomeRow})`), st.cur.margenOperativo, st.prev.margenOperativo, PCT);
   const ordRow = ind(
     "  Órdenes (restaurante + plataformas)",
     ...both((p) => `COUNTIFS(Ventas!$G:$G,"${p}",Ventas!$B:$B,"<>Mayoreo")`),
@@ -221,7 +242,8 @@ function statementSheet(st: IncomeStatement): XLSX.WorkSheet {
   put(`A${row++}`, txt("Notas:"));
   const notes = [
     "• Ventas = total cobrado menos propinas; excluye órdenes canceladas. Mayoreo por fecha de venta; excluye merma.",
-    "• Plataformas a precio de plataforma; las comisiones de Uber/DiDi no están registradas.",
+    "• Plataformas a precio de plataforma. Comisión y retención de Uber/DiDi según los % vigentes al registrar cada pedido (Catálogos → Plataformas). Las retenciones se acreditan en la declaración.",
+    "• Márgenes y % calculados sobre el ingreso real.",
     "• Costo de venta = consumo real del inventario a costo promedio. Las compras de inventario no se suman (se vuelven costo al consumirse).",
     "• Las cifras salen de las hojas Ventas, Gastos y Consumo: si corriges ahí, este reporte se recalcula.",
   ];

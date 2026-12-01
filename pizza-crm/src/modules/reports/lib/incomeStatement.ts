@@ -40,6 +40,10 @@ export type SaleLine = {
   referencia: string;
   total: number;
   propina: number;
+  /** Comisión de la plataforma (Uber/DiDi) guardada en el pedido. 0 fuera de plataformas. */
+  comision: number;
+  /** Retención de impuestos (ISR/IVA) que hace la plataforma. 0 fuera de plataformas. */
+  retencion: number;
   periodo: PeriodKey;
 };
 
@@ -76,6 +80,12 @@ export type DateRange = { from: string; to: string };
 export type PeriodFigures = {
   ventas: Record<SalesChannel, number>;
   ventasTotal: number;
+  /** Comisiones de Uber/DiDi (con IVA) */
+  comisionesPlataforma: number;
+  /** Retenciones ISR/IVA que hacen Uber/DiDi */
+  retencionesPlataforma: number;
+  /** Ventas totales − comisiones − retenciones: lo que realmente entra. */
+  ingresoReal: number;
   /** Consumo de insumos (inventario) con rubro Costo de venta */
   costoConsumo: number;
   /** Merma registrada en inventario con rubro Costo de venta */
@@ -190,6 +200,8 @@ type OrderDb = {
   status: string;
   total: number | string;
   tip: number | string | null;
+  platform_commission: number | string | null;
+  platform_withholding: number | string | null;
 };
 
 type WholesaleDb = {
@@ -262,7 +274,7 @@ async function loadPeriod(
     fetchAllPages<OrderDb>((a, b) =>
       supabase
         .from("orders")
-        .select("id, created_at, origin, platform, status, total, tip")
+        .select("id, created_at, origin, platform, status, total, tip, platform_commission, platform_withholding")
         .gte("created_at", startIso)
         .lte("created_at", endIso)
         .neq("status", "cancelled")
@@ -322,6 +334,8 @@ async function loadPeriod(
       referencia: `Orden ${o.id.slice(0, 8)}${isPlatform ? plat : ""}`,
       total: r2(num(o.total)),
       propina: r2(num(o.tip)),
+      comision: isPlatform ? r2(num(o.platform_commission)) : 0,
+      retencion: isPlatform ? r2(num(o.platform_withholding)) : 0,
       periodo,
     });
   }
@@ -336,6 +350,8 @@ async function loadPeriod(
       referencia: `Mayoreo ${client ?? w.id.slice(0, 8)}`,
       total: r2(num(w.total)),
       propina: 0,
+      comision: 0,
+      retencion: 0,
       periodo,
     });
   }
@@ -424,12 +440,17 @@ function figures(raw: PeriodRaw, opexCategories: string[]): PeriodFigures {
   };
   let propinas = 0;
   let ordenes = 0;
+  let comisionesPlataforma = 0;
+  let retencionesPlataforma = 0;
   for (const s of sales) {
     ventas[s.canal] += s.total - s.propina;
     propinas += s.propina;
+    comisionesPlataforma += s.comision;
+    retencionesPlataforma += s.retencion;
     if (s.canal !== "Mayoreo") ordenes += 1;
   }
   const ventasTotal = ventas.Restaurante + ventas.Plataformas + ventas.Mayoreo;
+  const ingresoReal = ventasTotal - comisionesPlataforma - retencionesPlataforma;
 
   let costoConsumo = 0;
   let costoMerma = 0;
@@ -459,7 +480,7 @@ function figures(raw: PeriodRaw, opexCategories: string[]): PeriodFigures {
   }
   const costoVenta = costoConsumo + costoMerma + costoManual;
   const opexTotal = Object.values(opex).reduce((s, v) => s + v, 0);
-  const utilidadBruta = ventasTotal - costoVenta;
+  const utilidadBruta = ingresoReal - costoVenta;
   const utilidadOperacion = utilidadBruta - opexTotal;
   const counterSales = ventas.Restaurante + ventas.Plataformas;
 
@@ -469,6 +490,9 @@ function figures(raw: PeriodRaw, opexCategories: string[]): PeriodFigures {
   return {
     ventas,
     ventasTotal: r2(ventasTotal),
+    comisionesPlataforma: r2(comisionesPlataforma),
+    retencionesPlataforma: r2(retencionesPlataforma),
+    ingresoReal: r2(ingresoReal),
     costoConsumo: r2(costoConsumo),
     costoMerma: r2(costoMerma),
     costoManual: r2(costoManual),
@@ -480,8 +504,8 @@ function figures(raw: PeriodRaw, opexCategories: string[]): PeriodFigures {
     ordenes,
     ticketPromedio: ordenes > 0 ? r2(counterSales / ordenes) : 0,
     propinas: r2(propinas),
-    margenBruto: ventasTotal > 0 ? utilidadBruta / ventasTotal : 0,
-    margenOperativo: ventasTotal > 0 ? utilidadOperacion / ventasTotal : 0,
+    margenBruto: ingresoReal > 0 ? utilidadBruta / ingresoReal : 0,
+    margenOperativo: ingresoReal > 0 ? utilidadOperacion / ingresoReal : 0,
     mayorGasto,
     comprasInventario: r2(comprasInventario),
     coverage,

@@ -6,14 +6,16 @@ import ConceptsManager from "./ConceptsManager";
 import EmployeesManager from "./EmployeesManager";
 import OwnerInventoryClient from "./OwnerInventoryClient";
 import PackagingManager from "./PackagingManager";
+import PlatformFeesManager from "./PlatformFeesManager";
 
-type Tab = "materiales" | "empaque" | "conceptos" | "trabajadores";
+type Tab = "materiales" | "empaque" | "conceptos" | "trabajadores" | "plataformas";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "materiales", label: "Materiales" },
   { id: "empaque", label: "Empaque" },
   { id: "conceptos", label: "Conceptos de gasto" },
   { id: "trabajadores", label: "Trabajadores" },
+  { id: "plataformas", label: "Plataformas" },
 ];
 
 export default function CatalogsTabs() {
@@ -46,6 +48,7 @@ export default function CatalogsTabs() {
       {tab === "empaque" ? <PackagingManager /> : null}
       {tab === "conceptos" ? <ConceptsManager /> : null}
       {tab === "trabajadores" ? <EmployeesManager /> : null}
+      {tab === "plataformas" ? <PlatformFeesManager /> : null}
     </div>
   );
 }
